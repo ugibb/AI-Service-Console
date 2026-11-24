@@ -68,7 +68,7 @@ if errorlevel 1 goto :failed
 echo.
 echo 完成。自启任务已注册：
 echo   - 触发：当前用户登录后 20 秒
-echo   - 崩溃后 1 分钟重试，最多 3 次；运行时长不设上限
+echo   - 崩溃后 1 分钟重试，最多 999 次；运行时长不设上限
 echo   - 控制台日志：%PROJECT_DIR%\logs\console.log
 echo.
 echo 想立刻试一次（不必重启）：

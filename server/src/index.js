@@ -16,6 +16,7 @@ import { createProcManager } from './services/procManager.js';
 import { createWin32Adapter } from './proc/win32.js';
 import { createUnsupportedAdapter, UNSUPPORTED_MESSAGE } from './proc/adapter.js';
 import { createApp } from './app.js';
+import { PROC_STATES } from './services/lifecycle/constants.js';
 
 /**
  * 适配器选择：默认 win32，但只有真在 Windows 上才启用，否则用占位适配器明确报错
@@ -151,6 +152,27 @@ async function main() {
     logger.info(`适配器：${runtime.adapter.platform}${runtime.adapter.isSupported() ? '' : '（当前平台不支持启停操作）'}`);
     if (overridden.length > 0) {
       logger.warn(`档案「${profileLabel}」的默认值被环境变量覆盖：${overridden.join('、')}（以上为生效值）`);
+    }
+
+    // 控制台启动后，自动拉起所有已注册但未运行的服务（见 PRD §10「开机自启」延伸）。
+    // reconcileAdopted 已接管上个会话仍存活的进程（adopted 状态），这里只补启动 stopped 的。
+    try {
+      const allServices = runtime.store.list();
+      const toAutoStart = allServices.filter((svc) => {
+        const state = procManager.getState(svc.id);
+        return state.status === PROC_STATES.STOPPED || state.status === PROC_STATES.ERROR || state.status === PROC_STATES.START_FAILED;
+      });
+      if (toAutoStart.length > 0) {
+        logger.info(`自动启动 ${toAutoStart.length} 个服务：${toAutoStart.map((s) => s.name).join('、')}`);
+        for (const svc of toAutoStart) {
+          procManager
+            .start(svc.id)
+            .then(() => logger.info(`[${svc.name}] 自动启动完成`))
+            .catch((err) => logger.error(`[${svc.name}] 自动启动失败：${err.message}`));
+        }
+      }
+    } catch (err) {
+      logger.error(`自动启动服务失败：${err.message}`);
     }
   });
 

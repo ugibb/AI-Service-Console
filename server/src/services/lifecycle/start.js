@@ -9,6 +9,7 @@
 import { serviceBusy, serviceNotFound } from '../../lib/errors.js';
 import { createDiagBuffer } from '../../proc/diagBuffer.js';
 import { preflight, resolveServicePaths } from '../paths.js';
+import { createServiceChunkWriter, writeServiceMarker } from '../../logs/serviceLog.js';
 import {
   PROC_STATES,
   FAILURE_REASONS,
@@ -23,6 +24,7 @@ import {
 const isStale = (runtime, id, session) => session.generation !== runtime.stateOf(id).generation;
 
 function createStartSession(runtime, service, generation) {
+  const logWriter = createServiceChunkWriter(service, { logger: runtime.logger });
   return {
     generation,
     timers: new Set(),
@@ -32,6 +34,7 @@ function createStartSession(runtime, service, generation) {
     exited: false,
     exitHandled: false,
     diagFrozen: false,
+    logWriter,
     ...resolveProcTiming(service, runtime.procConfig),
   };
 }
@@ -153,11 +156,19 @@ async function runSpawn(runtime, exits, id, session, paths) {
   if (isStale(runtime, id, session)) return runtime.stateOf(id);
   if (!check.ok) return exits.finishFailure(id, session, { reason: check.reason, message: check.message });
 
+  const service = runtime.store.get(id);
+
   const spawnPromise = runtime.adapter.spawn({
     scriptPath: paths.scriptPath,
     workDir: paths.workDir,
-    onStdout: (chunk) => runtime.appendDiag(id, session, chunk),
-    onStderr: (chunk) => runtime.appendDiag(id, session, chunk),
+    onStdout: (chunk) => {
+      runtime.appendDiag(id, session, chunk);
+      session.logWriter?.write(chunk);
+    },
+    onStderr: (chunk) => {
+      runtime.appendDiag(id, session, chunk);
+      session.logWriter?.write(chunk);
+    },
     onExit: (info) => exits.handleExit(id, session, info),
   });
   session.spawnPromise = spawnPromise;
@@ -176,6 +187,10 @@ async function runSpawn(runtime, exits, id, session, paths) {
   if (session.exited) {
     // spawn 与 exit 极快连续发生：交给 handleExit 已写入的状态，不再覆盖
     return runtime.stateOf(id);
+  }
+
+  if (service) {
+    writeServiceMarker(service, `started (pid=${spawnResult.pid})`, { logger: runtime.logger });
   }
 
   settleSpawn(runtime, id, session, spawnResult.pid);

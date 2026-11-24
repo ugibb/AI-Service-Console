@@ -12,6 +12,13 @@ const FIELDS = Object.freeze([
   { key: 'workDir', label: '工作目录', hint: '启动脚本将在此目录下执行', placeholder: 'C:\\services\\order' },
   { key: 'startScript', label: '启动脚本', hint: '要执行的 .bat 文件；建议填绝对路径', placeholder: 'C:\\services\\order\\start.bat' },
   {
+    key: 'stopScript',
+    label: '停止脚本',
+    hint: '选填。配置后停止按钮优先执行此脚本（脚本内自行记录日志），未配置则用内置 taskkill',
+    placeholder: 'C:\\services\\order\\stop.bat',
+    optional: true,
+  },
+  {
     key: 'logFile',
     label: '日志文件',
     hint: '服务自己写的日志文件；控制台只读它。文件名按天变的服务，用 {date} 代替日期，例如 D:\\svc\\logs\\{date}.log（每次读取时展开成当天，不用天天改配置）',
@@ -33,12 +40,13 @@ const FIELDS = Object.freeze([
   },
 ]);
 
-const emptyValues = { name: '', workDir: '', startScript: '', logFile: '', port: '', startupGraceMs: '' };
+const emptyValues = { name: '', workDir: '', startScript: '', stopScript: '', logFile: '', port: '', startupGraceMs: '' };
 
 const toFormValues = (initialValue) => ({
   name: initialValue?.name ?? '',
   workDir: initialValue?.workDir ?? '',
   startScript: initialValue?.startScript ?? '',
+  stopScript: initialValue?.stopScript ?? '',
   logFile: initialValue?.logFile ?? '',
   port: initialValue?.port == null ? '' : String(initialValue.port),
   startupGraceMs: initialValue?.startupGraceMs == null ? '' : String(initialValue.startupGraceMs),
@@ -67,9 +75,9 @@ export function validate(values) {
       errors[key] = `${label}不能为空`;
     }
   }
-  for (const key of ['workDir', 'startScript', 'logFile']) {
+  for (const key of ['workDir', 'startScript', 'logFile', 'stopScript']) {
     const raw = String(values[key] ?? '');
-    if (!errors[key] && CMD_UNSAFE_PATTERN.test(raw)) {
+    if (!errors[key] && raw && CMD_UNSAFE_PATTERN.test(raw)) {
       errors[key] = '路径含有 cmd 特殊字符（" & | < > ^），无法通过 cmd.exe 执行';
     }
   }
@@ -110,6 +118,7 @@ export function ServiceForm({ initialValue = null, onSubmit, onCancel, submittin
       name: values.name.trim(),
       workDir: values.workDir.trim(),
       startScript: values.startScript.trim(),
+      stopScript: values.stopScript.trim() || null,
       logFile: values.logFile.trim(),
       port: port.value,
       startupGraceMs: parseGrace(values.startupGraceMs).value,

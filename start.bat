@@ -46,6 +46,7 @@ if not exist "client\dist\index.html" (
 )
 
 if not defined LSC_PORT set "LSC_PORT=3010"
+if not defined LSC_HOST set "LSC_HOST=0.0.0.0"
 if not defined LSC_SERVE_CLIENT set "LSC_SERVE_CLIENT=1"
 
 echo [4/4] 启动控制台：http://127.0.0.1:%LSC_PORT%

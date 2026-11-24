@@ -43,6 +43,7 @@ function normalizeStoredService(raw, { idFactory, now, usedIds }) {
     name: str(raw.name),
     workDir: str(raw.workDir),
     startScript: str(raw.startScript),
+    stopScript: str(raw.stopScript) || null,
     logFile: str(raw.logFile),
     port,
     startupGraceMs,

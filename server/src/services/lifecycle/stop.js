@@ -1,12 +1,20 @@
 /**
  * 停止流程与进程树终止（从 procManager.js 拆出，Task D）。
  *
- * 两段式树杀：`taskkill /T`（优雅）→ 等 stopGraceTimeoutMs → 未退出则 `/T /F` 强杀。
+ * 两种停止路径：
+ * 1. 服务配了 stopScript → 优先执行脚本（脚本内自行记录日志、自行决定停止策略），
+ *    脚本退出后检查进程是否真的停了，没停则回退到 taskkill 兜底。
+ * 2. 未配 stopScript → 两段式树杀：`taskkill /T`（优雅）→ 等 stopGraceTimeoutMs
+ *    → 未退出则 `/T /F` 强杀。
+ *
  * `stop` 用 stopping 表做并发去重（重复点击复用同一个 Promise），runStop 里再保证幂等。
  */
+import { spawn as nodeSpawn } from 'node:child_process';
 import { serviceNotFound } from '../../lib/errors.js';
 import { createDiagBuffer } from '../../proc/diagBuffer.js';
+import { writeServiceMarker } from '../../logs/serviceLog.js';
 import { PROC_STATES, FAILURE_REASONS, RUNNING_STATES, sleep } from './constants.js';
+import { resolveServicePaths } from '../paths.js';
 
 /** 等进程消失：优先看退出事件，其次直接问操作系统（覆盖「已死但没收到事件」） */
 async function waitForExit(runtime, session, pid, timeoutMs) {
@@ -143,6 +151,45 @@ function finishStopped(runtime, id, forced) {
   return { ...runtime.stateOf(id), forced };
 }
 
+/**
+ * 执行服务的 stopScript（如果配置了的话）。
+ *
+ * 脚本在服务 workDir 下以 shell 模式执行（与 startScript 一致），
+ * 脚本内部自行决定停止策略并记录日志。返回脚本退出码，null 表示执行异常。
+ */
+function executeStopScript(runtime, service) {
+  const { stopScriptPath, workDir } = resolveServicePaths(service);
+  if (!stopScriptPath) return Promise.resolve(null);
+
+  return new Promise((resolve) => {
+    runtime.logger.info?.(`执行停止脚本：${stopScriptPath}（cwd=${workDir}）`);
+    let child;
+    try {
+      child = nodeSpawn(`"${stopScriptPath}"`, [], {
+        cwd: workDir,
+        shell: true,
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    } catch (err) {
+      runtime.logger.warn?.(`停止脚本启动失败：${err.message}`);
+      resolve(null);
+      return;
+    }
+    let stderr = '';
+    child.stderr?.on('data', (chunk) => { stderr += chunk.toString('utf8'); });
+    child.once('error', (err) => {
+      runtime.logger.warn?.(`停止脚本执行异常：${err.message}`);
+      resolve(null);
+    });
+    child.once('exit', (code) => {
+      if (stderr.trim()) runtime.logger.warn?.(`停止脚本 stderr：${stderr.trim()}`);
+      runtime.logger.info?.(`停止脚本退出，code=${code}`);
+      resolve(code);
+    });
+  });
+}
+
 async function runStop(runtime, id) {
   let current = runtime.stateOf(id);
   let session = runtime.sessions.get(id);
@@ -170,15 +217,38 @@ async function runStop(runtime, id) {
   }
   const targets = [...new Set([pid, ...provenPids])];
 
+  const service = runtime.store.get(id);
+  const hasStopScript = service?.stopScript;
+
   runtime.patch(id, {
     status: PROC_STATES.STOPPING,
-    message: `正在停止（pid=${targets.join('、')}，taskkill /T）…`,
+    message: hasStopScript
+      ? `正在执行停止脚本（pid=${targets.join('、')}）…`
+      : `正在停止（pid=${targets.join('、')}，taskkill /T）…`,
   });
   session = ensureStopSession(runtime, id, current);
+
+  // 配了 stopScript → 优先走脚本（脚本内自行记录日志）；脚本退出后检查进程是否真的停了
+  if (hasStopScript) {
+    await executeStopScript(runtime, service);
+    // 脚本执行完毕，等一小段时间让进程完成退出
+    await sleep(1000);
+    const allGone = await waitForAllGone(runtime, session, targets, runtime.procConfig.stopGraceTimeoutMs);
+    if (allGone) {
+      writeServiceMarker(service, 'stopped', { logger: runtime.logger });
+      runtime.clearSession(id, session);
+      runtime.clearAdoptPids?.(id);
+      return finishStopped(runtime, id, false);
+    }
+    // 脚本没能完全停掉 → 回退到 taskkill 兜底
+    runtime.logger.warn?.(`停止脚本执行后仍有进程存活，回退到 taskkill 兜底`);
+    runtime.patch(id, { message: `停止脚本未完全终止，回退 taskkill（pid=${targets.join('、')}）…` });
+  }
 
   const outcome = await terminate(runtime, id, session, targets);
   if (outcome.failedResult) return outcome.failedResult;
 
+  writeServiceMarker(service, outcome.forced ? 'stopped (forced)' : 'stopped', { logger: runtime.logger });
   runtime.clearSession(id, session);
   if (!outcome.exited) return stillAlive(runtime, id, pid);
   runtime.clearAdoptPids?.(id); // 认领清单随服务停止一起失效

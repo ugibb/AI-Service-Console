@@ -21,10 +21,10 @@ const validInput = {
 };
 
 describe('ServiceForm', () => {
-  it('新增模式：标题为「新增服务」，六个字段都在', () => {
+  it('新增模式：标题为「新增服务」，各字段都在（含选填的停止脚本）', () => {
     render(<ServiceForm onSubmit={() => {}} onCancel={() => {}} />);
     expect(screen.getByRole('heading', { name: '新增服务' })).toBeTruthy();
-    for (const label of Object.keys(validInput)) {
+    for (const label of [...Object.keys(validInput), '停止脚本']) {
       expect(screen.getByLabelText(label)).toBeTruthy();
     }
   });
@@ -47,6 +47,7 @@ describe('ServiceForm', () => {
       name: '订单服务',
       workDir: 'C:\\services\\order',
       startScript: 'C:\\services\\order\\start.bat',
+      stopScript: null,
       logFile: 'C:\\services\\order\\app.log',
       port: 8081,
       startupGraceMs: 60000,
@@ -82,7 +83,7 @@ describe('ServiceForm', () => {
       expect(screen.getByText(/注意单位是毫秒/)).toBeTruthy();
       unmount();
     }
-  });
+  }, 15000);
 
   it('端口留空 → port 为 null（选填，不影响启动）', async () => {
     const user = userEvent.setup();

@@ -116,7 +116,7 @@ function describeStartupError(err, dataDir) {
 
 function createWindow(url) {
   const win = new BrowserWindow({
-    width: 1280,
+    width: 1920,
     height: 860,
     minWidth: 960,
     minHeight: 600,

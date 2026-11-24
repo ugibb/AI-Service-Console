@@ -5,6 +5,7 @@
  * 三种走向——主动停止（stopping）、启动窗口内退出（start_failed）、窗口后异常退出（stopped / error）。
  */
 import { representativePid } from '../../proc/tree.js';
+import { writeServiceMarker } from '../../logs/serviceLog.js';
 import { PROC_STATES, FAILURE_REASONS, NONBLOCKING_HINT } from './constants.js';
 
 /** 启动窗口内退出的失败原因与文案（纯函数，零/非零退出码分开给建议） */
@@ -28,6 +29,10 @@ export function createExitHandling(runtime) {
 
   /** 启动失败：固化诊断缓冲、清掉会话，把原因落到状态里（供 UI 展示） */
   function finishFailure(id, session, { reason, message }) {
+    const service = runtime.store?.get?.(id);
+    if (service) {
+      writeServiceMarker(service, `start_failed: ${reason}`, { logger: runtime.logger });
+    }
     session.diagBuffer.flush();
     clearSession(id, session);
     return patch(id, {
@@ -132,6 +137,15 @@ export function createExitHandling(runtime) {
     if (current.status === PROC_STATES.STOPPING) {
       patch(id, { ...base, status: PROC_STATES.STOPPED, reason: null, exitCode: null, message: '已停止' });
       return;
+    }
+
+    // Write exit marker for unexpected exits (not user-initiated stops)
+    const service = runtime.store?.get?.(id);
+    if (service) {
+      const marker = exitCode === 0
+        ? `exited (code=0)`
+        : `exited (code=${exitCode ?? 'unknown'}, signal=${signal ?? 'none'})`;
+      writeServiceMarker(service, marker, { logger: runtime.logger });
     }
 
     // 判终态前先问一句：壳没了，服务本体是不是还在？

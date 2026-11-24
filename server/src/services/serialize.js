@@ -20,6 +20,7 @@ export function serializeService(service, state, { includeDiagnostics = false } 
     name: service.name,
     workDir: service.workDir,
     startScript: service.startScript,
+    stopScript: service.stopScript ?? null,
     logFile: service.logFile,
     port: service.port ?? null,
     /** 启动宽限期（毫秒）；null = 未单独配置，沿用全局默认（config.proc.startupGraceMs） */

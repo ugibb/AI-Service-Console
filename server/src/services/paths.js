@@ -44,9 +44,9 @@ export function expandLogFileTemplate(logFile, now = new Date()) {
 }
 
 /**
- * @param {{ workDir: string, startScript: string, logFile: string }} service
+ * @param {{ workDir: string, startScript: string, stopScript?: string, logFile: string }} service
  * @param {{ now?: Date }} [options] now 只为测试能把「当天」钉死，正常调用不必传
- * @returns {{ workDir: string, scriptPath: string, logPath: string }}
+ * @returns {{ workDir: string, scriptPath: string, stopScriptPath: string|null, logPath: string }}
  */
 export function resolveServicePaths(service, { now = new Date() } = {}) {
   const workDir = path.resolve(service.workDir);
@@ -54,6 +54,7 @@ export function resolveServicePaths(service, { now = new Date() } = {}) {
   return {
     workDir,
     scriptPath: resolveOne(service.startScript),
+    stopScriptPath: service.stopScript ? resolveOne(service.stopScript) : null,
     logPath: resolveOne(expandLogFileTemplate(service.logFile, now)),
   };
 }

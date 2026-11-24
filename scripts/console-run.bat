@@ -23,6 +23,7 @@ if not exist "client\dist\index.html" (
 
 set "LSC_SERVE_CLIENT=1"
 if not defined LSC_PORT set "LSC_PORT=3010"
+if not defined LSC_HOST set "LSC_HOST=0.0.0.0"
 
 >>"%LOG_FILE%" echo.
 >>"%LOG_FILE%" echo ============================================================

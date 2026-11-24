@@ -20,7 +20,7 @@ export const SERVICE_LIMITS = Object.freeze({
   startupGraceMsMax: MAX_STARTUP_GRACE_MS,
 });
 
-export const SERVICE_FIELDS = Object.freeze(['name', 'workDir', 'startScript', 'logFile', 'port', 'startupGraceMs']);
+export const SERVICE_FIELDS = Object.freeze(['name', 'workDir', 'startScript', 'stopScript', 'logFile', 'port', 'startupGraceMs']);
 export const REQUIRED_FIELDS = Object.freeze(['name', 'workDir', 'startScript', 'logFile']);
 
 /** cmd.exe 无法安全承载的字符（路径会经 cmd 执行） */
@@ -31,6 +31,7 @@ const FIELD_LABELS = Object.freeze({
   name: '名称',
   workDir: '工作目录',
   startScript: '启动脚本',
+  stopScript: '停止脚本',
   logFile: '日志文件',
   port: '端口',
   startupGraceMs: '启动宽限期',
@@ -60,6 +61,12 @@ function validateText(value, field, errors) {
     return undefined;
   }
   return trimmed;
+}
+
+/** 可选路径字段：留空返回 null，填了则与 validateText 同等校验 */
+function validateOptionalText(value, field, errors) {
+  if (value === undefined || value === null || (typeof value === 'string' && value.trim() === '')) return null;
+  return validateText(value, field, errors);
 }
 
 function validateName(value, errors) {
@@ -126,6 +133,7 @@ export function validateServiceInput(input) {
     name: validateName(input.name, errors),
     workDir: validateText(input.workDir, 'workDir', errors),
     startScript: validateText(input.startScript, 'startScript', errors),
+    stopScript: validateOptionalText(input.stopScript, 'stopScript', errors),
     logFile: validateText(input.logFile, 'logFile', errors),
     port: validatePort(input.port, errors),
     startupGraceMs: validateStartupGraceMs(input.startupGraceMs, errors),
