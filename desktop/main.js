@@ -23,7 +23,7 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { app, BrowserWindow, dialog, shell } from 'electron';
+import { app, BrowserWindow, dialog, screen, shell } from 'electron';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -115,9 +115,14 @@ function describeStartupError(err, dataDir) {
 }
 
 function createWindow(url) {
+  // 按主屏尺寸建窗，再直接最大化：日志行越长越需要横向空间，
+  // 固定 1920×860 在 2K/4K 屏上会白留一圈边，首屏能装的行数也变少。
+  const display = screen.getPrimaryDisplay();
   const win = new BrowserWindow({
-    width: 1920,
-    height: 860,
+    x: display.bounds.x,
+    y: display.bounds.y,
+    width: display.bounds.width,
+    height: display.bounds.height,
     minWidth: 960,
     minHeight: 600,
     title: 'AI 服务控制台',
@@ -131,7 +136,10 @@ function createWindow(url) {
     },
   });
 
-  win.once('ready-to-show', () => win.show());
+  win.once('ready-to-show', () => {
+    win.maximize();
+    win.show();
+  });
 
   // 界面只应该停留在本机这个地址上。外链一律丢给系统浏览器，
   // 免得窗口被导航走之后就再也回不来了（桌面版没有地址栏）

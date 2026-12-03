@@ -189,6 +189,9 @@
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   line-height: 1.45;
+  /* 现在横向也要滚了，滚动条收窄，别占掉日志行的高度 */
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line-strong) transparent;
 }
 
 .log-viewer__body:focus-visible {
@@ -225,11 +228,16 @@
   outline-offset: 2px;
 }
 
+/* 一条日志 = 一行，不折行：折行时一条堆栈/JSON 会占掉半屏，行号也和日志内容对不上。
+   width:max-content 让行按内容撑开（min-width:100% 保证短行的悬停底色仍铺满整行），
+   超出部分交给 .log-viewer__body 的 overflow:auto 横向滚。 */
 .log-line {
   display: flex;
   gap: var(--space-3);
-  white-space: pre-wrap;
-  word-break: break-all;
+  align-items: baseline;
+  width: max-content;
+  min-width: 100%;
+  white-space: pre;
 }
 
 .log-line:hover {
@@ -246,8 +254,7 @@
 }
 
 .log-line__text {
-  flex: 1 1 auto;
-  min-width: 0;
+  flex: none;
   color: var(--color-text);
 }
 
